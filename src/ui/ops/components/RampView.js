@@ -1,8 +1,8 @@
 window.AirBossComponents = window.AirBossComponents || {};
 
 const CURRENT_FUEL_PRICES = {
-  jetA: 7.09,
-  avgas100LL: 6.45,
+  jetA: 6.99,
+  avgas100LL: 6.99,
 };
 
 window.AirBossComponents.RampView = function RampView({
