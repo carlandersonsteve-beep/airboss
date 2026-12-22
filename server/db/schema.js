@@ -49,6 +49,18 @@ create table if not exists order_messages (
   created_at timestamptz not null default now()
 );
 
+create table if not exists expected_arrivals (
+  id text primary key,
+  tail text not null,
+  arrival_date date not null,
+  arrival_time time not null,
+  created_by text not null
+);
+alter table expected_arrivals add column if not exists aircraft_type text;
+alter table expected_arrivals add column if not exists pilot_name text;
+alter table expected_arrivals add column if not exists phone text;
+alter table expected_arrivals enable row level security;
+
 alter table order_messages alter column order_id drop not null;
 alter table order_messages add column if not exists sender_name text;
 alter table order_messages add column if not exists tail_number text;

@@ -1053,6 +1053,40 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
   }
   function CalendarView({ orders, customers }) {
     const [calView, setCalView] = useState("month");
+    const [expected, setExpected] = useState([]);
+    const [arrivalForm, setArrivalForm] = useState(null);
+    const [arrivalError, setArrivalError] = useState("");
+    const [savingArrival, setSavingArrival] = useState(false);
+    React.useEffect(() => {
+      let active = true;
+      const refresh = async () => {
+        try {
+          const { items } = await api.request("/expected-arrivals");
+          if (active) setExpected(items);
+        } catch (error) {
+          if (active) setArrivalError("Expected arrivals could not be loaded: " + error.message);
+        }
+      };
+      refresh();
+      const timer = setInterval(refresh, 15000);
+      return () => { active = false; clearInterval(timer); };
+    }, []);
+    const saveArrival = async (event) => {
+      event.preventDefault();
+      setSavingArrival(true);
+      setArrivalError("");
+      try {
+        const { item } = await api.request("/expected-arrivals", { method: "POST", body: JSON.stringify(arrivalForm) });
+        setExpected((prev) => [...prev.filter((entry) => entry.id !== item.id), item]);
+        setCurrent(new Date(item.day + "T12:00:00"));
+        setArrivalForm(null);
+      } catch (error) {
+        setArrivalError(error.message);
+      } finally {
+        setSavingArrival(false);
+      }
+    };
+
     const [current, setCurrent] = useState(/* @__PURE__ */ new Date());
     const startOf = (d, unit) => {
       const dt = new Date(d);
@@ -1109,9 +1143,13 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
           events.push({ type: "departure", tail, customer, time: depTime, order: o, departureServices });
         }
       });
+      for (const entry of expected) {
+        const time = new Date(entry.day + "T" + entry.time);
+        if (isSameDay(time, date)) events.push({ type: "expected", tail: entry.tail, time, customer: [entry.aircraftType, entry.pilotName, entry.phone].filter(Boolean).join(" · ") });
+      }
       return events.sort((a, b) => a.time - b.time);
     };
-    const EventPill = ({ ev }) => /* @__PURE__ */ React.createElement("div", { className: `text-xs px-1.5 py-0.5 rounded font-semibold mb-0.5 ${ev.type === "arrival" ? "bg-green-100 text-green-800 border border-green-300" : "bg-blue-100 text-blue-800 border border-blue-300"}`, style: { overflowWrap: "anywhere" }, title: `${ev.type === "arrival" ? "\u2708\uFE0F ARR" : "\u{1F6EB} DEP"} ${ev.tail} ${ev.customer} ${ev.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` }, ev.type === "arrival" ? "\u2193" : "\u2191", " ", ev.tail, ev.type === "departure" ? " · " + (ev.order.departureTime && !Number.isNaN(ev.time.getTime()) ? ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Time TBD") : "", ev.departureServices?.length ? " · " + ev.departureServices.join(" · ") : "");
+    const EventPill = ({ ev }) => /* @__PURE__ */ React.createElement("div", { className: `text-xs px-1.5 py-0.5 rounded font-semibold mb-0.5 ${ev.type === "arrival" ? "bg-green-100 text-green-800 border border-green-300" : "bg-blue-100 text-blue-800 border border-blue-300"}`, style: { overflowWrap: "anywhere" }, title: `${ev.type === "arrival" ? "\u2708\uFE0F ARR" : "\u{1F6EB} DEP"} ${ev.tail} ${ev.customer} ${ev.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` }, ev.type === "expected" ? "Expected" : ev.type === "arrival" ? "\u2193" : "\u2191", " ", ev.tail, ev.type === "expected" ? " · " + ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "", ev.type === "departure" ? " · " + (ev.order.departureTime && !Number.isNaN(ev.time.getTime()) ? ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Time TBD") : "", ev.departureServices?.length ? " · " + ev.departureServices.join(" · ") : "");
     const MonthView = () => {
       const monthStart = startOf(current, "month");
       const monthEnd = new Date(current.getFullYear(), current.getMonth() + 1, 0);
@@ -1154,7 +1192,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
       return /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-7 gap-1" }, days.map((day) => {
         const evs = getEvents(day);
         const isToday = isSameDay(day, today);
-        return /* @__PURE__ */ React.createElement("div", { key: day.toISOString(), className: `rounded-lg border ${isToday ? "border-red-500 bg-red-50" : "border-gray-200 bg-white"} overflow-hidden` }, /* @__PURE__ */ React.createElement("div", { className: `text-center text-xs font-bold py-2 ${isToday ? "bg-red-500 text-white" : "bg-gray-100 text-gray-600"}` }, day.toLocaleDateString([], { weekday: "short" }), /* @__PURE__ */ React.createElement("br", null), /* @__PURE__ */ React.createElement("span", { className: "text-lg" }, day.getDate())), /* @__PURE__ */ React.createElement("div", { className: "p-1 min-h-32" }, evs.length === 0 && /* @__PURE__ */ React.createElement("div", { className: "text-xs text-gray-300 text-center mt-4" }, "\u2014"), evs.map((ev, j) => /* @__PURE__ */ React.createElement("div", { key: j, className: `text-xs p-1.5 rounded mb-1 border-l-4 ${ev.type === "arrival" ? "bg-green-50 border-green-500" : "bg-blue-50 border-blue-500"}` }, /* @__PURE__ */ React.createElement("div", { className: "font-bold" }, ev.type === "arrival" ? "\u2193 ARR" : "\u2191 DEP"), /* @__PURE__ */ React.createElement("div", { className: "font-mono" }, ev.tail, ev.type === "departure" ? " · " + (ev.order.departureTime && !Number.isNaN(ev.time.getTime()) ? ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Time TBD") : "", ev.departureServices?.length ? " · " + ev.departureServices.join(" · ") : ""), ev.customer && /* @__PURE__ */ React.createElement("div", { className: "text-gray-500 truncate" }, ev.customer), /* @__PURE__ */ React.createElement("div", { className: "text-gray-400" }, ev.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))))));
+        return /* @__PURE__ */ React.createElement("div", { key: day.toISOString(), className: `rounded-lg border ${isToday ? "border-red-500 bg-red-50" : "border-gray-200 bg-white"} overflow-hidden` }, /* @__PURE__ */ React.createElement("div", { className: `text-center text-xs font-bold py-2 ${isToday ? "bg-red-500 text-white" : "bg-gray-100 text-gray-600"}` }, day.toLocaleDateString([], { weekday: "short" }), /* @__PURE__ */ React.createElement("br", null), /* @__PURE__ */ React.createElement("span", { className: "text-lg" }, day.getDate())), /* @__PURE__ */ React.createElement("div", { className: "p-1 min-h-32" }, evs.length === 0 && /* @__PURE__ */ React.createElement("div", { className: "text-xs text-gray-300 text-center mt-4" }, "\u2014"), evs.map((ev, j) => /* @__PURE__ */ React.createElement("div", { key: j, className: `text-xs p-1.5 rounded mb-1 border-l-4 ${ev.type === "arrival" ? "bg-green-50 border-green-500" : "bg-blue-50 border-blue-500"}` }, /* @__PURE__ */ React.createElement("div", { className: "font-bold" }, ev.type === "expected" ? "Expected" : ev.type === "arrival" ? "\u2193 ARR" : "\u2191 DEP"), /* @__PURE__ */ React.createElement("div", { className: "font-mono" }, ev.tail, ev.type === "departure" ? " · " + (ev.order.departureTime && !Number.isNaN(ev.time.getTime()) ? ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Time TBD") : "", ev.departureServices?.length ? " · " + ev.departureServices.join(" · ") : ""), ev.customer && /* @__PURE__ */ React.createElement("div", { className: "text-gray-500 truncate" }, ev.customer), /* @__PURE__ */ React.createElement("div", { className: "text-gray-400" }, ev.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))))));
       }));
     };
     const DayView = () => {
@@ -1164,7 +1202,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
       return /* @__PURE__ */ React.createElement("div", { className: "bg-white rounded-lg border border-gray-200 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gray-100 px-4 py-3 font-bold text-gray-700 text-center" }, current.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" })), evs.length === 0 && /* @__PURE__ */ React.createElement("div", { className: "text-center text-gray-400 py-16 text-lg" }, "No arrivals or departures scheduled"), /* @__PURE__ */ React.createElement("div", { className: "overflow-y-auto max-h-[600px]" }, hours.map((h) => {
         const hEvs = getEventsForHour(h);
         if (evs.length > 0 && hEvs.length === 0 && (h < evs[0]?.time.getHours() - 1 || h > evs[evs.length - 1]?.time.getHours() + 1)) return null;
-        return /* @__PURE__ */ React.createElement("div", { key: h, className: `flex border-b border-gray-100 min-h-12 ${hEvs.length > 0 ? "bg-white" : "bg-gray-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "w-16 text-right pr-3 pt-2 text-xs text-gray-400 font-mono shrink-0" }, h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`), /* @__PURE__ */ React.createElement("div", { className: "flex-1 p-1 flex flex-wrap gap-2" }, hEvs.map((ev, j) => /* @__PURE__ */ React.createElement("div", { key: j, className: `flex items-center gap-2 px-3 py-2 rounded-lg border-l-4 text-sm ${ev.type === "arrival" ? "bg-green-50 border-green-500" : "bg-blue-50 border-blue-500"}` }, /* @__PURE__ */ React.createElement("span", { className: "text-lg" }, ev.type === "arrival" ? "\u2708\uFE0F" : "\u{1F6EB}"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "font-bold" }, ev.type === "arrival" ? "ARRIVAL" : "DEPARTURE", " \u2014 ", ev.tail, ev.type === "departure" ? " · " + (ev.order.departureTime && !Number.isNaN(ev.time.getTime()) ? ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Time TBD") : "", ev.departureServices?.length ? " · " + ev.departureServices.join(" · ") : ""), ev.customer && /* @__PURE__ */ React.createElement("div", { className: "text-gray-500 text-xs" }, ev.customer), /* @__PURE__ */ React.createElement("div", { className: "text-gray-400 text-xs" }, ev.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))))));
+        return /* @__PURE__ */ React.createElement("div", { key: h, className: `flex border-b border-gray-100 min-h-12 ${hEvs.length > 0 ? "bg-white" : "bg-gray-50"}` }, /* @__PURE__ */ React.createElement("div", { className: "w-16 text-right pr-3 pt-2 text-xs text-gray-400 font-mono shrink-0" }, h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`), /* @__PURE__ */ React.createElement("div", { className: "flex-1 p-1 flex flex-wrap gap-2" }, hEvs.map((ev, j) => /* @__PURE__ */ React.createElement("div", { key: j, className: `flex items-center gap-2 px-3 py-2 rounded-lg border-l-4 text-sm ${ev.type === "arrival" ? "bg-green-50 border-green-500" : "bg-blue-50 border-blue-500"}` }, /* @__PURE__ */ React.createElement("span", { className: "text-lg" }, ev.type === "arrival" ? "\u2708\uFE0F" : "\u{1F6EB}"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "font-bold" }, ev.type === "expected" ? "EXPECTED ARRIVAL" : ev.type === "arrival" ? "ARRIVAL" : "DEPARTURE", " \u2014 ", ev.tail, ev.type === "departure" ? " · " + (ev.order.departureTime && !Number.isNaN(ev.time.getTime()) ? ev.time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Time TBD") : "", ev.departureServices?.length ? " · " + ev.departureServices.join(" · ") : ""), ev.customer && /* @__PURE__ */ React.createElement("div", { className: "text-gray-500 text-xs" }, ev.customer), /* @__PURE__ */ React.createElement("div", { className: "text-gray-400 text-xs" }, ev.time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })))))));
       })));
     };
     const headerLabel = () => {
@@ -1177,9 +1215,17 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
       }
       return current.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     };
+    const arrivalControls = React.createElement("div", { className: "mb-4" },
+      React.createElement("button", { type: "button", className: "px-3 py-2 border rounded", onClick: () => setArrivalForm({ tail: "", aircraftType: "", phone: "", day: "", time: "", pilotName: "" }) }, "+ Add expected arrival"),
+      arrivalError && React.createElement("p", { role: "alert" }, arrivalError),
+      arrivalForm && React.createElement("form", { onSubmit: saveArrival, className: "flex flex-wrap gap-2 p-2" },
+        ...[["tail", "N-number", "text", 12], ["aircraftType", "Aircraft type", "text", 80], ["phone", "Callback phone number", "tel", 30], ["day", "Arrival date", "date"], ["time", "Arrival time (Pierre local)", "time"], ["pilotName", "Pilot name", "text", 100]].map(([key, label, type, maxLength]) =>
+          React.createElement("label", { key }, label, React.createElement("input", { className: "border rounded p-1", type, maxLength, required: true, value: arrivalForm[key], onChange: (event) => setArrivalForm({ ...arrivalForm, [key]: event.target.value }) }))),
+        React.createElement("button", { type: "submit", disabled: savingArrival }, "Save expected arrival"),
+        React.createElement("button", { type: "button", disabled: savingArrival, onClick: () => setArrivalForm(null) }, "Cancel")));
     const totalArrivals = orders.filter((o) => o.createdAt).length;
     const totalDepartures = orders.filter((o) => o.departureDate).length;
-    return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-4 mb-6" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: "text-3xl font-bold text-gray-800" }, "\u{1F4C5} Flight Calendar"), /* @__PURE__ */ React.createElement("p", { className: "text-gray-500 text-sm mt-1" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 mr-4" }, /* @__PURE__ */ React.createElement("span", { className: "w-3 h-3 rounded bg-green-400 inline-block" }), " ", totalArrivals, " Arrivals"), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-3 h-3 rounded bg-blue-400 inline-block" }), " ", totalDepartures, " Departures"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex rounded-lg overflow-hidden border border-gray-300" }, ["month", "week", "day"].map((v) => /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", null, arrivalControls, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-4 mb-6" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: "text-3xl font-bold text-gray-800" }, "\u{1F4C5} Flight Calendar"), /* @__PURE__ */ React.createElement("p", { className: "text-gray-500 text-sm mt-1" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 mr-4" }, /* @__PURE__ */ React.createElement("span", { className: "w-3 h-3 rounded bg-green-400 inline-block" }), " ", totalArrivals, " Arrivals"), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-3 h-3 rounded bg-blue-400 inline-block" }), " ", totalDepartures, " Departures"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex rounded-lg overflow-hidden border border-gray-300" }, ["month", "week", "day"].map((v) => /* @__PURE__ */ React.createElement(
       "button",
       {
         key: v,

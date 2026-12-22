@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import { validateExpectedArrival } from './lib/expectedArrival.js';
 import http from 'node:http';
 import { URL } from 'node:url';
 import { bootstrapPayload } from './lib/bootstrap.js';
@@ -83,6 +85,20 @@ router.get('/schema.sql', async ({ req }) => {
     await requireSession(req, ['ADMIN']);
   }
   return { sql: schemaSql };
+});
+
+router.get('/expected-arrivals', async ({ req }) => {
+  await requireSession(req, ['ADMIN', 'OFFICE', 'RAMP']);
+  const { rows } = await query("select id, tail, aircraft_type as \"aircraftType\", pilot_name as \"pilotName\", phone, to_char(arrival_date, 'YYYY-MM-DD') as day, to_char(arrival_time, 'HH24:MI') as time from expected_arrivals order by arrival_date, arrival_time");
+  return { ok: true, items: rows };
+});
+
+router.post('/expected-arrivals', async ({ req, body }) => {
+  const actor = await requireSession(req, ['ADMIN', 'OFFICE', 'RAMP']);
+  const { tail, day, time, aircraftType, pilotName, phone } = validateExpectedArrival(body);
+  const id = crypto.randomUUID();
+  await query('insert into expected_arrivals (id, tail, arrival_date, arrival_time, created_by, aircraft_type, pilot_name, phone) values ($1,$2,$3,$4,$5,$6,$7,$8)', [id, tail, day, time, actor.username, aircraftType, pilotName, phone]);
+  return { ok: true, item: { id, tail, day, time, aircraftType, pilotName, phone } };
 });
 
 router.get('/orders', async ({ req }) => {
