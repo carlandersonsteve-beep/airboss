@@ -1217,15 +1217,16 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
     };
     const arrivalButtonStyle = { minHeight: 44, padding: "10px 16px", borderRadius: 8, fontWeight: 700, cursor: "pointer" };
     const primaryArrivalButton = { ...arrivalButtonStyle, background: "#8b1e2d", color: "white", border: "1px solid #8b1e2d" };
-    const secondaryArrivalButton = { ...arrivalButtonStyle, background: "white", color: "#1f2937", border: "1px solid #64748b" };
+    const saveArrivalButton = { ...arrivalButtonStyle, background: "#166534", color: "white", border: "1px solid #166534" };
+    const cancelArrivalButton = primaryArrivalButton;
     const arrivalControls = React.createElement("div", { className: "mb-4" },
       React.createElement("button", { type: "button", style: primaryArrivalButton, "aria-expanded": Boolean(arrivalForm), onClick: () => setArrivalForm({ tail: "", aircraftType: "", phone: "", day: "", time: "", pilotName: "" }) }, "+ Add expected arrival"),
       arrivalError && React.createElement("p", { role: "alert" }, arrivalError),
       arrivalForm && React.createElement("form", { onSubmit: saveArrival, className: "flex flex-wrap gap-2 p-2" },
         ...[["tail", "N-number", "text", 12], ["aircraftType", "Aircraft type", "text", 80], ["phone", "Callback phone number", "tel", 30], ["day", "Arrival date", "date"], ["time", "Arrival time (Pierre local)", "time"], ["pilotName", "Pilot name", "text", 100]].map(([key, label, type, maxLength]) =>
           React.createElement("label", { key }, label, React.createElement("input", { className: "border rounded p-1", type, maxLength, required: true, value: arrivalForm[key], onChange: (event) => setArrivalForm({ ...arrivalForm, [key]: event.target.value }) }))),
-        React.createElement("button", { type: "submit", style: { ...primaryArrivalButton, opacity: savingArrival ? 0.65 : 1 }, disabled: savingArrival }, savingArrival ? "Saving…" : "Save expected arrival"),
-        React.createElement("button", { type: "button", style: secondaryArrivalButton, disabled: savingArrival, onClick: () => setArrivalForm(null) }, "Cancel")));
+        React.createElement("button", { type: "submit", style: { ...saveArrivalButton, opacity: savingArrival ? 0.65 : 1 }, disabled: savingArrival }, savingArrival ? "Saving…" : "Save expected arrival"),
+        React.createElement("button", { type: "button", style: cancelArrivalButton, disabled: savingArrival, onClick: () => setArrivalForm(null) }, "Cancel")));
     const totalArrivals = orders.filter((o) => o.createdAt).length;
     const totalDepartures = orders.filter((o) => o.departureDate).length;
     return /* @__PURE__ */ React.createElement("div", null, arrivalControls, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-4 mb-6" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h2", { className: "text-3xl font-bold text-gray-800" }, "\u{1F4C5} Flight Calendar"), /* @__PURE__ */ React.createElement("p", { className: "text-gray-500 text-sm mt-1" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 mr-4" }, /* @__PURE__ */ React.createElement("span", { className: "w-3 h-3 rounded bg-green-400 inline-block" }), " ", totalArrivals, " Arrivals"), /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-3 h-3 rounded bg-blue-400 inline-block" }), " ", totalDepartures, " Departures"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex rounded-lg overflow-hidden border border-gray-300" }, ["month", "week", "day"].map((v) => /* @__PURE__ */ React.createElement(
