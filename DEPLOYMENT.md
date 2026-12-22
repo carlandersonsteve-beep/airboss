@@ -63,3 +63,18 @@ Use unique temporary passwords, distribute them out-of-band, and force first-log
 2. stable deploy target + custom subdomain
 3. HTTPS/PWA install testing on iPhone and desktop
 4. run `npm run smoke:hosted` against the deployed shared-mode server (or wire it into CI) to verify auth, password-gate, throttle, pilot-path, and concurrency behavior as one pass
+
+### Restricted GroundCore staging branch
+
+The staging branch requires two distinct, randomly generated passwords in hosted
+environments: `STAGING_STEVE_PASSWORD` and `STAGING_LINDSEY_PASSWORD`
+(24–128 printable ASCII characters). Use Render secrets, never the repository.
+Over HTTPS, the browser's staging prompt uses usernames `steve` and `lindsey`.
+These credentials are separate from the in-app staff accounts. Distribute them
+privately. The kiosk URL and QR code are both covered by the same staging gate.
+
+Set the Render health check to `/healthz`: only a minimal readiness result is
+public. Supply `DATABASE_URL` with no query parameters, `DATABASE_SSL_MODE=verify-full`,
+`DATABASE_SSL_CA`, and a unique `SESSION_SECRET`. Hosted staging fails to start
+with missing access passwords or database TLS configuration. Keep staging data
+synthetic and verify access from a fresh browser before sharing the URL.

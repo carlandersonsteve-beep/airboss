@@ -37,7 +37,7 @@ export function tryServeStatic(requestUrl, res) {
 
   res.writeHead(200, {
     'Content-Type': contentType,
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=300',
+    'Cache-Control': res.getHeader('Cache-Control') ?? (ext === '.html' ? 'no-cache' : 'public, max-age=300'),
     ...securityHeaders(),
   });
   createReadStream(filePath).pipe(res);

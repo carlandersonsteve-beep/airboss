@@ -50,6 +50,7 @@ function cookieHeader(jar) {
 async function request(path, { jar = null, headers = {}, ...options } = {}) {
   const finalHeaders = {
     Origin: origin,
+    ...(process.env.SMOKE_STAGING_BASIC ? { Authorization: `Basic ${process.env.SMOKE_STAGING_BASIC}` } : {}),
     ...headers,
   };
 

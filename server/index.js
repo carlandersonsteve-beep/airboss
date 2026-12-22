@@ -35,6 +35,18 @@ import {
 } from './db/repositories.js';
 import { AppError, requireField } from './lib/errors.js';
 import { securityHeaders } from './lib/security.js';
+import { createStagingGate } from './lib/stagingGate.js';
+
+const stagingGate = createStagingGate();
+if (stagingGate && (process.env.NODE_ENV === 'production' || process.env.RENDER)) {
+  if (!env.databaseUrl || env.databaseSslMode !== 'verify-full' || !env.databaseSslCa) {
+    throw new Error('Hosted staging requires DATABASE_URL, verify-full and the database CA');
+  }
+  const databaseUrl = new URL(env.databaseUrl);
+  if (databaseUrl.search || env.databaseUrl.includes('localhost') || env.databaseUrl.includes('127.0.0.1')) {
+    throw new Error('Hosted staging requires a remote database URL with no query parameters');
+  }
+}
 
 const router = createRouter();
 const loginThrottleState = new Map();
@@ -611,6 +623,35 @@ router.post(/^\/orders\/([^/]+)\/read$/, async ({ params, body, req }) => {
 const server = http.createServer(async (req, res) => {
   try {
     const requestUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+
+    if (stagingGate) {
+      res.setHeader('Cache-Control', 'no-store');
+      if ((req.method === 'GET' || req.method === 'HEAD') && requestUrl.pathname === '/healthz') {
+        let ready = false;
+        try {
+          if (env.databaseUrl) await query('SELECT 1');
+          ready = true;
+        } catch {
+          // Keep the public probe free of connection details.
+        }
+        res.writeHead(ready ? 200 : 503, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(ready ? 'ok' : 'unavailable');
+        return;
+      }
+      if (!stagingGate(req.headers.authorization)) {
+        res.writeHead(401, {
+          'WWW-Authenticate': 'Basic realm="GroundCore Staging", charset="UTF-8"',
+          'Content-Type': 'text/plain; charset=utf-8',
+        });
+        res.end('Staging sign-in required');
+        return;
+      }
+      if (requestUrl.pathname === '/sw.js') {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+    }
 
     if (req.method === 'GET' && tryServeStatic(requestUrl, res)) {
       return;

@@ -42,7 +42,6 @@
         credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...checkInToken ? { Authorization: `Bearer ${checkInToken}` } : {},
           ...options.headers || {}
         },
         ...options
