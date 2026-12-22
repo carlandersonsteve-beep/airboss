@@ -1,6 +1,6 @@
-# Flightline OS (GroundCore)
+# Smart Arrival+ (GroundCore)
 
-Flightline OS is a standalone FBO operations system. The repository and backend retain the GroundCore project name.
+Smart Arrival+ is a standalone FBO operations system. The repository and backend retain the GroundCore project name.
 
 It is intended to manage:
 - aircraft arrivals

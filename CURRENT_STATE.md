@@ -1,8 +1,8 @@
-# Current State — GroundCore / Flightline OS
+# Current State — GroundCore / Smart Arrival+
 
 _Updated: 2026-09-10_
 
-GroundCore is the repository and system identity. **Flightline OS** is the operator-facing product name shown in the browser and installed PWA.
+GroundCore is the repository and system identity. **Smart Arrival+** is the operator-facing product name shown in the browser and installed PWA.
 
 ## Readiness summary
 

@@ -329,7 +329,7 @@
           setOrderThreadReadState(data.threadReads || { RAMP: {}, OFFICE: {} });
         } catch (error) {
           if (cancelled) return;
-          console.log("Flightline OS bootstrap unavailable", error.message);
+          console.log("Smart Arrival+ bootstrap unavailable", error.message);
           if (appMode === "local-dev") {
             setBackendMode("local-fallback");
             setBackendWarning("Backend unavailable \u2014 local cache is active for development only.");
@@ -765,7 +765,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
       window.open(mailtoLink, "_self");
     };
     if (!session) {
-      return /* @__PURE__ */ React.createElement("div", { className: "min-h-screen flex items-center justify-center px-4 py-10" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-md w-full bg-white rounded-2xl shadow-2xl p-8 border border-gray-200" }, /* @__PURE__ */ React.createElement("div", { className: "text-center mb-6" }, /* @__PURE__ */ React.createElement("div", { className: "text-4xl font-black mustang-red-text mb-2" }, "Flightline OS"), /* @__PURE__ */ React.createElement("div", { className: "text-gray-600" }, "Mustang Aviation operations access"), /* @__PURE__ */ React.createElement("div", { className: "text-xs text-gray-500 mt-2" }, "Sign in to the right surface and get straight to work.")), backendWarning && /* @__PURE__ */ React.createElement("div", { className: `mb-4 px-4 py-3 rounded-lg border text-sm font-medium ${appMode === "local-dev" ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-red-50 border-red-200 text-red-700"}` }, backendWarning), authError && /* @__PURE__ */ React.createElement("div", { className: "mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium" }, authError), /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-2" }, "Username"), /* @__PURE__ */ React.createElement(
+      return /* @__PURE__ */ React.createElement("div", { className: "min-h-screen flex items-center justify-center px-4 py-10" }, /* @__PURE__ */ React.createElement("div", { className: "max-w-md w-full bg-white rounded-2xl shadow-2xl p-8 border border-gray-200" }, /* @__PURE__ */ React.createElement("div", { className: "text-center mb-6" }, /* @__PURE__ */ React.createElement("div", { className: "text-4xl font-black mustang-red-text mb-2" }, "Smart Arrival+"), /* @__PURE__ */ React.createElement("div", { className: "text-gray-600" }, "Mustang Aviation operations access"), /* @__PURE__ */ React.createElement("div", { className: "text-xs text-gray-500 mt-2" }, "Sign in to the right surface and get straight to work.")), backendWarning && /* @__PURE__ */ React.createElement("div", { className: `mb-4 px-4 py-3 rounded-lg border text-sm font-medium ${appMode === "local-dev" ? "bg-amber-50 border-amber-200 text-amber-800" : "bg-red-50 border-red-200 text-red-700"}` }, backendWarning), authError && /* @__PURE__ */ React.createElement("div", { className: "mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium" }, authError), /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { className: "block text-sm font-medium text-gray-700 mb-2" }, "Username"), /* @__PURE__ */ React.createElement(
         "input",
         {
           value: loginForm.username,
@@ -792,7 +792,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
           className: "w-full mustang-red mustang-red-hover text-white px-6 py-3 rounded-lg font-bold"
         },
         "Sign In"
-      ), /* @__PURE__ */ React.createElement("div", { className: "rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" }, /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, "Pilot-safe access note"), /* @__PURE__ */ React.createElement("div", { className: "mt-1" }, "Flightline OS no longer displays seeded credentials on this screen."), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-amber-800" }, "Operators should distribute assigned usernames and temporary passwords out-of-band, then require each user to complete the first-login password change flow before normal use.")))));
+      ), /* @__PURE__ */ React.createElement("div", { className: "rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" }, /* @__PURE__ */ React.createElement("div", { className: "font-semibold" }, "Pilot-safe access note"), /* @__PURE__ */ React.createElement("div", { className: "mt-1" }, "Smart Arrival+ no longer displays seeded credentials on this screen."), /* @__PURE__ */ React.createElement("div", { className: "mt-2 text-amber-800" }, "Operators should distribute assigned usernames and temporary passwords out-of-band, then require each user to complete the first-login password change flow before normal use.")))));
     }
     if (session.mustChangePassword) {
       return /* @__PURE__ */ React.createElement(
@@ -805,7 +805,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
             "div",
             { className: "text-center mb-6" },
             /* @__PURE__ */ React.createElement("div", { className: "text-3xl font-black mustang-red-text mb-2" }, "Set Your Password"),
-            /* @__PURE__ */ React.createElement("div", { className: "text-gray-600" }, "Welcome, ", session.displayName || session.username, ". Your temporary password must be replaced before Flightline OS will unlock the rest of the ops surface.")
+            /* @__PURE__ */ React.createElement("div", { className: "text-gray-600" }, "Welcome, ", session.displayName || session.username, ". Your temporary password must be replaced before Smart Arrival+ will unlock the rest of the ops surface.")
           ),
           authError && /* @__PURE__ */ React.createElement("div", { className: "mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium" }, authError),
           /* @__PURE__ */ React.createElement(
@@ -889,7 +889,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
     }
     const frontDeskReadyCount = getReadyForFrontDeskOrders(orders).length;
     const generalChatMessages = getGeneralChatMessages(messages);
-    return /* @__PURE__ */ React.createElement("div", { className: "min-h-screen w-full" }, /* @__PURE__ */ React.createElement("header", { className: "wood-header text-white shadow-lg w-full" }, /* @__PURE__ */ React.createElement("div", { className: "w-full px-4 py-6 lg:px-6" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center flex-wrap gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h1", { className: "text-3xl font-bold western-text flex items-center gap-2" }, "Flightline OS"), /* @__PURE__ */ React.createElement("div", { className: "text-sm opacity-90 western-text", style: { color: "#c9a961" } }, 'Mustang Aviation \u2022 Pierre, SD \u2022 "Where the Midwest Meets the Wild West"')), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 p-1 rounded-lg", style: { background: "rgba(0,0,0,0.3)" } }, /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "min-h-screen w-full" }, /* @__PURE__ */ React.createElement("header", { className: "wood-header text-white shadow-lg w-full" }, /* @__PURE__ */ React.createElement("div", { className: "w-full px-4 py-6 lg:px-6" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center flex-wrap gap-4" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h1", { className: "text-3xl font-bold western-text flex items-center gap-2" }, "Smart Arrival+"), /* @__PURE__ */ React.createElement("div", { className: "text-sm opacity-90 western-text", style: { color: "#c9a961" } }, 'Mustang Aviation \u2022 Pierre, SD \u2022 "Where the Midwest Meets the Wild West"')), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex gap-2 p-1 rounded-lg", style: { background: "rgba(0,0,0,0.3)" } }, /* @__PURE__ */ React.createElement(
       "button",
       {
         onClick: () => roleAllows(currentRole, "ramp") && setView("ramp"),

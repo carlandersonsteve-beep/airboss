@@ -1,7 +1,7 @@
 {
-  "name": "Flightline OS",
-  "short_name": "Flightline OS",
-  "description": "Flightline OS operations, ramp coordination, and customer check-in.",
+  "name": "Smart Arrival+",
+  "short_name": "Smart Arrival+",
+  "description": "Smart Arrival+ operations, ramp coordination, and customer check-in.",
   "start_url": "/index.html",
   "scope": "/",
   "display": "standalone",
