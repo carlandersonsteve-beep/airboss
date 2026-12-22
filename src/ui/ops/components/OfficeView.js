@@ -63,6 +63,27 @@ window.AirBossComponents.OfficeView = function OfficeView({
   const pendingTickets = tickets.filter(t => t.status === 'pending');
   const readyToBillOrders = getReadyForFrontDeskOrders(orders);
   const activeServiceOrders = getActiveRampOrders(orders).filter(order => String(order.status).replace(/-/g, '_') === 'in_progress');
+  const [threadJump, setThreadJump] = useState(null);
+  const threadTargets = React.useRef(new Map());
+  React.useEffect(() => {
+    if (!threadJump) return;
+    const target = threadTargets.current.get(threadJump.id);
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start' });
+    }
+  }, [threadJump]);
+  const unreadAircraft = [...activeServiceOrders, ...readyToBillOrders].filter(order =>
+    (getUnreadOrderThreadCount?.(order.id) || 0) > 0);
+  const jumpToThread = (order) => {
+    setFilter('all');
+    setExpandedThreadOrderId(order.id);
+    setThreadJump({ id: order.id });
+  };
+  const registerThread = (id, node) => {
+    if (node) threadTargets.current.set(id, node);
+    else threadTargets.current.delete(id);
+  };
   const unreadReadyThreads = readyToBillOrders.filter(order => (getUnreadOrderThreadCount ? getUnreadOrderThreadCount(order.id) : 0) > 0).length;
 
   const tomorrow = new Date();
@@ -171,6 +192,18 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
         <p className="text-gray-600">Ready-to-bill aircraft, handoff notes, and order-level communication</p>
       </div>
 
+      <div aria-live="polite">
+        {unreadAircraft.length > 0 && <section aria-label="Unread aircraft messages" style={{ background: '#fff1f2', border: '1px solid #be123c', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+          {unreadAircraft.map(order => {
+            const tail = order.tailNumber || customers.find(c => c.id === order.customerId)?.tailNumber || 'Unknown tail';
+            return <button key={order.id} type="button" onClick={() => jumpToThread(order)}
+              style={{ background: '#9f1239', color: 'white', padding: '10px 14px', borderRadius: 6, margin: 4, fontWeight: 700, minHeight: 44 }}>
+              New message from Line · {tail} ({getUnreadOrderThreadCount(order.id)} unread)
+            </button>;
+          })}
+        </section>}
+      </div>
+
       <div className="mb-6 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <div className="font-black uppercase tracking-wide text-emerald-800">Fuel Prices</div>
         <div className="text-gray-700">Jet-A <span className="font-black text-emerald-700">${CURRENT_FUEL_PRICES.jetA.toFixed(2)}/gal</span></div>
@@ -263,7 +296,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
               const unreadCount = getUnreadOrderThreadCount ? getUnreadOrderThreadCount(order.id) : 0;
               const requestedFuel = order.fuelRequestedGallons ?? order.fuelQuantity ?? 0;
               return (
-                <div key={`active-${order.id}`} className={`border rounded-xl p-4 transition ${unreadCount > 0 ? 'border-red-300 bg-red-50/50 ring-2 ring-red-200 shadow-lg' : 'border-blue-200 bg-blue-50/40'}`}>
+                <div key={`active-${order.id}`} tabIndex={-1} ref={node => registerThread(order.id, node)} className={`border rounded-xl p-4 transition ${unreadCount > 0 ? 'border-red-300 bg-red-50/50 ring-2 ring-red-200 shadow-lg' : 'border-blue-200 bg-blue-50/40'}`}>
                   <div className="flex justify-between items-start gap-3 mb-3 flex-wrap">
                     <div>
                       <div className="font-bold text-lg text-blue-900">{customer?.tailNumber || order.tailNumber || 'Unknown Tail'}</div>
@@ -351,7 +384,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
             const unreadCount = getUnreadOrderThreadCount ? getUnreadOrderThreadCount(order.id) : 0;
             const showThread = expandedThreadOrderId === order.id;
             return (
-              <div key={order.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition">
+              <div key={order.id} tabIndex={-1} ref={node => registerThread(order.id, node)} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition">
                 <div className="flex justify-between items-start mb-3 gap-3">
                   <div>
                     <div className="font-bold text-lg mustang-red-text">{customer?.tailNumber || order.tailNumber || 'Unknown'}</div>
