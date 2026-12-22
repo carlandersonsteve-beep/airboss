@@ -186,7 +186,7 @@ const orderPayload = {
   fuelType: 'JET-A',
   fuelRequestedGallons: 120,
   hangarOvernight: 'no',
-  services: ['crew_car', 'ice'],
+  services: ['crew_car', 'ice', 'catering'],
   notes: 'Smoke test arrival via kiosk',
   arrivalTime: new Date().toISOString(),
   departureDate,
@@ -205,6 +205,7 @@ orderId = orderCreate.json.item.id;
 result.orderId = orderId;
 assert.notEqual(orderId, requestedOrderId, 'public kiosk must not control persisted order IDs');
 assert.equal(orderCreate.json.item.status, 'pending');
+assert.ok(orderCreate.json.item.services.includes('catering'));
 result.checks.kioskOrderCreated = true;
 
 const postLookup = await expectOk(`/checkin/lookup?tail=${encodeURIComponent(tailNumber)}`, { jar: kioskJar });

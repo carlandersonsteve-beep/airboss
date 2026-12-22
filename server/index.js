@@ -997,7 +997,7 @@ function cleanCheckInText(value, fieldName, { required = false, maxLength = 500 
 }
 
 function validateCheckInServices(value) {
-  const allowed = new Set(['lav', 'gpu', 'oxygen', 'deice', 'tiedown', 'crew_car', 'coffee', 'ice']);
+  const allowed = new Set(['lav', 'gpu', 'oxygen', 'deice', 'tiedown', 'crew_car', 'coffee', 'ice', 'catering']);
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > allowed.size || value.some((service) => !allowed.has(service))) {
     throw new AppError('Invalid service selection', 400);

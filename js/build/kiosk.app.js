@@ -195,7 +195,8 @@
       { id: "tiedown", label: "\u26D3\uFE0F Tiedown", icon: "\u26D3\uFE0F" },
       { id: "crew_car", label: "\u{1F697} Crew Car", icon: "\u{1F697}" },
       { id: "coffee", label: "\u2615 Coffee", icon: "\u2615" },
-      { id: "ice", label: "\u{1F9CA} Ice", icon: "\u{1F9CA}" }
+      { id: "ice", label: "\u{1F9CA} Ice", icon: "\u{1F9CA}" },
+      { id: "catering", label: "🍽️ Catering", icon: "🍽️" }
     ];
     const formatPhoneNumber = (value) => {
       const phoneNumber = value.replace(/\D/g, "");
