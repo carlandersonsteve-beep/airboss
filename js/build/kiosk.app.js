@@ -106,7 +106,7 @@
     pilotName: formData.pilotName,
     email: formData.email,
     phone: formData.phone,
-    company: formData.company,
+    company: formData.operatorKind === "fleet" ? formData.company : "",
     source: "kiosk"
   });
   const buildKioskOrderPayload = (formData, customer) => runtime.orderService.createOrderPayload({
@@ -132,7 +132,7 @@
     email: formData.email,
     name: formData.pilotName,
     tailNumber: formData.tailNumber,
-    company: formData.company,
+    company: formData.operatorKind === "fleet" ? formData.company : "",
     signupDate: (/* @__PURE__ */ new Date()).toISOString()
   });
   const normalizeTailNumber = (value) => {
@@ -158,8 +158,6 @@
     const [submitError, setSubmitError] = useState("");
     const [lookupState, setLookupState] = useState(createEmptyLookupState());
     const [checkInMode, setCheckInMode] = useState("new");
-    const [phoneLastFour, setPhoneLastFour] = useState("");
-    const [returningToken, setReturningToken] = useState("");
     const [formData, setFormData] = useState({
       tailNumber: "",
       aircraftType: "",
@@ -167,6 +165,7 @@
       email: "",
       phone: "",
       company: "",
+      operatorKind: "",
       visitPurpose: "fuel_stop",
       fuelType: "",
       fuelQuantity: "",
@@ -174,12 +173,10 @@
       // Explicit Yes/No for liability
       services: [],
       notes: "",
-      marketingConsent: true,
+      marketingConsent: false,
       departureDate: "",
       departureTime: ""
     });
-    const matchedCustomer = lookupState.match?.customer || null;
-    const returningSummary = useMemo(() => matchedCustomer ? [matchedCustomer.maskedEmail, matchedCustomer.maskedPhone].filter(Boolean).join(" • ") : null, [matchedCustomer]);
     useEffect(() => {
       api.ensureCheckInSession().catch((error) => {
         console.warn("Check-in session bootstrap failed", error.message);
@@ -218,8 +215,6 @@
     const resetLookup = () => {
       setLookupState(createEmptyLookupState());
       setCheckInMode("new");
-      setPhoneLastFour("");
-      setReturningToken("");
     };
     const applyMatchedCustomerToForm = (customer) => {
       if (!customer) return;
@@ -227,10 +222,6 @@
         ...prev,
         tailNumber: normalizeTailNumber(customer.tailNumber) || prev.tailNumber,
         aircraftType: customer.aircraftType || prev.aircraftType,
-        pilotName: customer.pilotName || prev.pilotName,
-        email: customer.email || prev.email,
-        phone: customer.phone || prev.phone,
-        company: customer.company || prev.company
       }));
     };
     const handleTailChange = (value) => {
@@ -260,7 +251,7 @@
         setLookupState(nextState);
         if (nextState.matched) {
           applyMatchedCustomerToForm(nextState.match.customer);
-          setStep(2);
+          setStep(3);
         } else {
           setCheckInMode("manual");
           setStep(3);
@@ -268,27 +259,6 @@
       } catch (error) {
         setLookupState({ searched: true, loading: false, error: error.message || "Unable to look up that tail number right now.", matched: false, match: null, normalizedTail });
       }
-    };
-    const handleReturningChoice = async (mode) => {
-      setCheckInMode(mode);
-      if (mode === "returning-confirmed") {
-        if (!/^[0-9]{4}$/.test(phoneLastFour)) {
-          setSubmitError("Enter the last four digits of the saved phone number.");
-          return;
-        }
-        try {
-          const response = await api.verifyReturningContact(lookupState.match?.challengeToken, phoneLastFour);
-          setReturningToken(response.returningToken || "");
-          applyMatchedCustomerToForm(matchedCustomer);
-          setSubmitError("");
-          setStep(4);
-        } catch (error) {
-          setSubmitError("Those digits did not match. Try again or update the contact information.");
-        }
-        return;
-      }
-      applyMatchedCustomerToForm(matchedCustomer);
-      setStep(3);
     };
     const goToServicesStep = () => {
       const nextTail = normalizeTailNumber(formData.tailNumber);
@@ -318,10 +288,9 @@
       return "";
     };
     const validateBeforeSubmit = () => {
-      if (!formData.tailNumber || !formData.aircraftType || (checkInMode !== "returning-confirmed" && !formData.pilotName)) {
+      if (!formData.tailNumber || !formData.aircraftType || !formData.pilotName) {
         return "Aircraft and pilot information is incomplete.";
       }
-      if (checkInMode === "returning-confirmed" && returningToken) return validateServiceStep();
       if (!isValidEmail(formData.email)) {
         return "Enter a valid email address.";
       }
@@ -355,32 +324,26 @@
         setSubmitError("");
         setBackendStatus("saving");
         const localCustomer = buildKioskCustomerPayload(formData);
-        const localOrder = appendStoredRecord("fbo_orders", buildKioskOrderPayload(formData, localCustomer));
-        if (formData.marketingConsent && formData.email) {
-          appendStoredRecord("marketing_list", buildMarketingLeadPayload(formData));
-        }
+        const localOrder = buildKioskOrderPayload(formData, localCustomer);
         let savedCustomer = localCustomer;
         let savedOrder = localOrder;
-        let finalBackendStatus = "connected";
+        const finalBackendStatus = "connected";
         try {
-          if (checkInMode !== "returning-confirmed") {
-            appendStoredRecord("fbo_customers", localCustomer);
-            const customerResponse = await api.createCustomer(localCustomer);
-            savedCustomer = customerResponse.item || localCustomer;
-          }
+          const customerResponse = await api.createCustomer(localCustomer);
+          savedCustomer = customerResponse.item;
+          const capabilityToken = customerResponse.returningToken;
           const backendOrderPayload = {
             ...localOrder,
             customerId: savedCustomer.id,
-            returningToken: checkInMode === "returning-confirmed" ? returningToken : undefined
+            returningToken: capabilityToken
           };
           const orderResponse = await api.createOrder(backendOrderPayload);
           savedOrder = orderResponse.item || backendOrderPayload;
           setBackendStatus("connected");
         } catch (error) {
-          console.log("Kiosk backend sync failed, kept locally", error.message);
-          finalBackendStatus = "local-fallback";
-          setBackendStatus("local-fallback");
-          setSubmitError("Check-in saved locally. Shared sync is temporarily unavailable.");
+          console.error("Kiosk backend sync failed", error.message);
+          setBackendStatus("error");
+          throw new Error("Check-in was not submitted. Please try again or contact the front desk.");
         }
         setStep(6);
         syncAdapters.backupJsonPayload("kiosk-checkin", {
@@ -397,13 +360,14 @@
             email: "",
             phone: "",
             company: "",
+      operatorKind: "",
             visitPurpose: "fuel_stop",
             fuelType: "",
             fuelQuantity: "",
             hangarOvernight: "",
             services: [],
             notes: "",
-            marketingConsent: true,
+            marketingConsent: false,
             departureDate: "",
             departureTime: ""
           });
@@ -451,29 +415,8 @@
         setStep(3);
       } }, "Skip lookup and enter everything manually"));
     }
-    if (step === 2 && matchedCustomer) {
-      return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "640px", width: "100%" } },
-        /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "1rem", color: "#1f2937" } }, "✅ Returning Aircraft Found"),
-        /* @__PURE__ */ React.createElement("p", { style: { color: "#6b7280", marginBottom: "1rem", lineHeight: 1.5 } }, "We found a previous check-in for ", matchedCustomer.tailNumber, ". Confirm the saved contact before reusing it."),
-        /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1rem" } },
-          /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 700 } }, matchedCustomer.tailNumber, " • ", matchedCustomer.aircraftType || "Aircraft type on file"),
-          /* @__PURE__ */ React.createElement("p", { style: { color: "#374151", marginTop: "0.5rem" } }, returningSummary || "Saved contact information is available")),
-        submitError && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem", padding: "0.85rem 1rem", borderRadius: "0.75rem", background: "#fef3c7", color: "#92400e", fontWeight: 600 } }, submitError),
-        /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Last 4 digits of saved phone number"),
-        /* @__PURE__ */ React.createElement("input", { className: "input-field", inputMode: "numeric", maxLength: 4, placeholder: "1234", value: phoneLastFour, onChange: (event) => setPhoneLastFour(event.target.value.replace(/\D/g, '').slice(0, 4)), style: { marginBottom: "1rem" } }),
-        /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gap: "0.75rem" } },
-          /* @__PURE__ */ React.createElement("button", { className: "btn btn-primary", onClick: () => handleReturningChoice("returning-confirmed") }, "Everything is correct — continue"),
-          /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => handleReturningChoice("update") }, "Update contact information"),
-          /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => handleReturningChoice("different-operator") }, "Different operator / new owner"),
-          /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => setStep(1) }, "← Back")));
-      return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "640px", width: "100%" } }, /* @__PURE__ */ React.createElement("div", { className: "progress-bar" }, /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" })), /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "1rem", color: "#1f2937" } }, "\u2705 Returning Aircraft Found"), /* @__PURE__ */ React.createElement("p", { style: { color: "#6b7280", marginBottom: "1.5rem", lineHeight: 1.5 } }, "We found a previous check-in for ", matchedCustomer.tailNumber, ". Is this still correct?"), /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem" } }, "Aircraft"), /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 700, marginBottom: "0.35rem" } }, matchedCustomer.tailNumber), /* @__PURE__ */ React.createElement("p", { style: { color: "#374151" } }, matchedCustomer.aircraftType || "Aircraft type not on file")), /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "2rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem" } }, "Operator / Contact"), /* @__PURE__ */ React.createElement("p", { style: { fontWeight: 700, marginBottom: "0.35rem" } }, matchedCustomer.pilotName || matchedCustomer.ownerName || "Contact on file"), /* @__PURE__ */ React.createElement("p", { style: { color: "#374151", lineHeight: 1.5 } }, returningSummary || "No additional contact details on file")), /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gap: "0.75rem" } }, /* @__PURE__ */ React.createElement("button", { className: "btn btn-primary", onClick: () => handleReturningChoice("returning-confirmed") }, "Yes, that's correct"), /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => handleReturningChoice("update") }, "Update information"), /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => handleReturningChoice("different-operator") }, "Different operator / new owner")), /* @__PURE__ */ React.createElement("div", { style: { marginTop: "1rem", display: "flex", justifyContent: "space-between", gap: "1rem" } }, /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => setStep(1) }, "\u2190 Back"), /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => {
-        resetLookup();
-        setCheckInMode("manual");
-        setStep(3);
-      } }, "This isn't us / start over")));
-    }
     if (step === 3) {
-      return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "640px", width: "100%" } }, /* @__PURE__ */ React.createElement("div", { className: "progress-bar" }, /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: `progress-step ${lookupState.matched || checkInMode !== "new" ? "active" : ""}` }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" })), /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "0.75rem", color: "#1f2937" } }, "\u2708\uFE0F Aircraft & Contact Information"), /* @__PURE__ */ React.createElement("p", { style: { color: "#6b7280", marginBottom: "1.5rem", lineHeight: 1.5 } }, checkInMode === "update" ? "We prefilled the previous record. Update anything that changed, then continue." : checkInMode === "different-operator" ? "We used the previous aircraft record as a starting point. Enter the current operator details below." : "Enter the aircraft and primary contact details for this visit."), submitError && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem", padding: "0.85rem 1rem", borderRadius: "0.75rem", background: "#fef3c7", color: "#92400e", fontWeight: 600 } }, submitError), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Tail Number *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "N12345", value: formData.tailNumber, onChange: (e) => setFormData({ ...formData, tailNumber: normalizeTailNumber(e.target.value) }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Aircraft Type *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "Citation CJ3", value: formData.aircraftType, onChange: (e) => setFormData({ ...formData, aircraftType: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Pilot Name *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "John Smith", value: formData.pilotName, onChange: (e) => setFormData({ ...formData, pilotName: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Email *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", type: "email", placeholder: "john@example.com", value: formData.email, onChange: (e) => setFormData({ ...formData, email: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Phone *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "605-555-1234", value: formData.phone, onChange: handlePhoneChange, maxLength: "12" })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "2rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Company (optional)"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "Company name", value: formData.company, onChange: (e) => setFormData({ ...formData, company: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: "1rem", flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => setStep(lookupState.matched ? 2 : 1) }, "\u2190 Back"), /* @__PURE__ */ React.createElement("button", { className: "btn btn-primary", style: { flex: 1 }, onClick: goToServicesStep }, "Continue to Services \u2192")));
+      return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "640px", width: "100%" } }, /* @__PURE__ */ React.createElement("div", { className: "progress-bar" }, /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: `progress-step ${lookupState.matched || checkInMode !== "new" ? "active" : ""}` }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" })), /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "0.75rem", color: "#1f2937" } }, "\u2708\uFE0F Aircraft & Contact Information"), /* @__PURE__ */ React.createElement("p", { style: { color: "#6b7280", marginBottom: "1.5rem", lineHeight: 1.5 } }, lookupState.matched ? "Welcome back! Who should we contact for this visit?" : "Enter your aircraft and crew contact for this visit."), submitError && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem", padding: "0.85rem 1rem", borderRadius: "0.75rem", background: "#fef3c7", color: "#92400e", fontWeight: 600 } }, submitError), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Tail Number *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "N12345", value: formData.tailNumber, onChange: (e) => setFormData({ ...formData, tailNumber: normalizeTailNumber(e.target.value) }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Aircraft Type *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "Citation CJ3", value: formData.aircraftType, onChange: (e) => setFormData({ ...formData, aircraftType: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Pilot Name *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", autoComplete: "section-visit name", placeholder: "John Smith", value: formData.pilotName, onChange: (e) => setFormData({ ...formData, pilotName: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Email *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", type: "email", autoComplete: "section-visit email", placeholder: "john@example.com", value: formData.email, onChange: (e) => setFormData({ ...formData, email: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Phone *"), /* @__PURE__ */ React.createElement("input", { className: "input-field", type: "tel", autoComplete: "section-visit tel", placeholder: "605-555-1234", value: formData.phone, onChange: handlePhoneChange, maxLength: "12" })), !lookupState.matched && React.createElement("div", { style: { marginBottom: "1rem" } }, React.createElement("label", null, "Aircraft operator (optional)", React.createElement("select", { className: "input-field", value: formData.operatorKind || "", onChange: (e) => setFormData({ ...formData, operatorKind: e.target.value }) }, React.createElement("option", { value: "" }, "Not specified"), React.createElement("option", { value: "private" }, "Private"), React.createElement("option", { value: "fleet" }, "Company / fleet")))), !lookupState.matched && formData.operatorKind === "fleet" && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "2rem" } }, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151" } }, "Company (optional)"), /* @__PURE__ */ React.createElement("input", { className: "input-field", placeholder: "Company name", value: formData.company, onChange: (e) => setFormData({ ...formData, company: e.target.value }) })), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: "1rem", flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => setStep(1) }, "\u2190 Back"), /* @__PURE__ */ React.createElement("button", { className: "btn btn-primary", style: { flex: 1 }, onClick: goToServicesStep }, "Continue to Services \u2192")));
     }
     if (step === 4) {
       return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "700px", width: "100%" } }, /* @__PURE__ */ React.createElement("div", { className: "progress-bar" }, /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step" })), /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "2rem", color: "#1f2937" } }, "\u2699\uFE0F Service Requests"), /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "2rem", padding: "1.5rem", background: "#f9fafb", borderRadius: "1rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontSize: "1.25rem", fontWeight: "bold", marginBottom: "1rem" } }, "\u26FD Fuel"), /* @__PURE__ */ React.createElement("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" } }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151", fontSize: "0.875rem" } }, "Fuel Type"), /* @__PURE__ */ React.createElement(

@@ -98,10 +98,10 @@ async function verifyReturningLookupPrivacy(page, tail) {
   await page.getByPlaceholder('N12345').first().fill(tail);
   await page.getByRole('button', { name: /Find Aircraft/ }).click();
   await page.getByText('Returning Aircraft Found').waitFor({ timeout: 10000 });
-  await page.getByText('•••-•••-0101').waitFor({ timeout: 10000 });
   const pageText = await page.locator('body').innerText();
   assert.equal(pageText.includes(pilotEmail), false);
   assert.equal(pageText.includes('605-555-0101'), false);
+  assert.equal(pageText.includes('•••-•••-0101'), false);
   await page.getByPlaceholder('1234').fill('0101');
   await page.getByPlaceholder('1234').press('Tab');
   await page.waitForTimeout(150);

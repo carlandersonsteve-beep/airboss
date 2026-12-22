@@ -408,7 +408,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
                   {isClosedStatus(order.status) && (
                     <button onClick={() => recallOrder(order.id)} className="bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded text-sm font-medium">↩ Reopen</button>
                   )}
-                  {customer?.email && (
+                  {order.visitContact?.email && (
                     <button onClick={() => generateCompletionEmail(order, customer)} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium">✉ Email Customer</button>
                   )}
                 </div>
@@ -480,7 +480,7 @@ Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
               </button>
               <button
                 onClick={() => {
-                  if (finalizeCustomer?.email) {
+                  if (finalizeOrder.visitContact?.email) {
                     generateCompletionEmail(finalizeOrder, finalizeCustomer);
                   }
                   closeOrder(finalizeOrder.id);

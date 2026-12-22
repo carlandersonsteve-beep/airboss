@@ -92,7 +92,7 @@ result.checks.kioskMutationResponseRedacted = true;
 const lookup = await expectStatus(`/checkin/lookup?tail=${encodeURIComponent(tailNumber)}`, 200, { jar: kioskJar });
 assert.equal(lookup.json.matched, true);
 assert.equal(lookup.json.privacyMode, 'verified-returning-contact');
-assert.equal(lookup.json.match.customer.maskedPhone, '•••-•••-0199');
+assert.equal(lookup.json.match.customer.maskedPhone, undefined);
 assert.equal(JSON.stringify(lookup.json).includes('605-555-0199'), false);
 assert.equal(JSON.stringify(lookup.json).includes(`private+${suffix.toLowerCase()}@example.com`), false);
 await expectStatus('/checkin/verify-returning', 403, {
@@ -108,6 +108,12 @@ const verifiedReturning = await expectStatus('/checkin/verify-returning', 200, {
   body: JSON.stringify({ challengeToken: lookup.json.match.challengeToken, phoneLastFour: '0199' }),
 });
 assert.ok(verifiedReturning.json.returningToken);
+await expectStatus('/checkin/verify-returning', 403, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ challengeToken: lookup.json.match.challengeToken, phoneLastFour: '0199' }),
+});
 const reusedOrder = await expectStatus('/checkin/orders', 200, {
   jar: kioskJar,
   method: 'POST',
@@ -122,8 +128,82 @@ const reusedOrder = await expectStatus('/checkin/orders', 200, {
     source: 'kiosk-checkin',
   }),
 });
+await expectStatus('/checkin/orders', 403, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    customerId: 'attacker-controlled-customer-id',
+    returningToken: verifiedReturning.json.returningToken,
+    tailNumber,
+    aircraftType: 'PC-12',
+    hangarOvernight: 'no',
+    source: 'kiosk-checkin',
+  }),
+});
 assert.equal(reusedOrder.json.item.customerId, customerId);
 result.checks.returningLookupMasksPiiAndRequiresPhoneVerification = true;
+
+const updateLookup = await expectStatus(`/checkin/lookup?tail=${encodeURIComponent(tailNumber)}`, 200, { jar: kioskJar });
+const updateVerification = await expectStatus('/checkin/verify-returning', 200, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ challengeToken: updateLookup.json.match.challengeToken, phoneLastFour: '0199' }),
+});
+const updatedCustomer = await expectStatus('/checkin/customers', 200, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    tailNumber,
+    aircraftType: 'Pilatus PC-12',
+    pilotName: 'Verified Update',
+    email: `updated+${suffix.toLowerCase()}@example.com`,
+    phone: '605-555-0299',
+    source: 'kiosk',
+    returningToken: updateVerification.json.returningToken,
+  }),
+});
+assert.equal(updatedCustomer.json.item.id, customerId);
+assert.ok(updatedCustomer.json.returningToken);
+await expectStatus('/checkin/customers', 403, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    tailNumber,
+    aircraftType: 'Pilatus PC-12',
+    pilotName: 'Replay Attempt',
+    email: 'replay@example.com',
+    phone: '605-555-0399',
+    source: 'kiosk',
+    returningToken: updateVerification.json.returningToken,
+  }),
+});
+const updatedOrder = await expectStatus('/checkin/orders', 200, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    returningToken: updatedCustomer.json.returningToken,
+    customerId: 'attacker-controlled-customer-id',
+    tailNumber,
+    aircraftType: 'Pilatus PC-12',
+    hangarOvernight: 'no',
+    source: 'kiosk-checkin',
+  }),
+});
+assert.equal(updatedOrder.json.item.customerId, customerId);
+result.checks.returningUpdateRequiresAndRotatesSingleUseCapability = true;
+
+const policyLookup = await expectStatus(`/checkin/lookup?tail=${encodeURIComponent(tailNumber)}`, 200, { jar: kioskJar });
+const policyVerification = await expectStatus('/checkin/verify-returning', 200, {
+  jar: kioskJar,
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ challengeToken: policyLookup.json.match.challengeToken, phoneLastFour: '0299' }),
+});
 
 const orderCreate = await expectStatus('/checkin/orders', 200, {
   jar: kioskJar,
@@ -142,6 +222,7 @@ const orderCreate = await expectStatus('/checkin/orders', 200, {
     notes: 'Security boundary smoke',
     source: 'kiosk-checkin',
     preDepartureSent: true,
+    returningToken: policyVerification.json.returningToken,
   }),
 });
 const orderId = orderCreate.json.item.id;

@@ -128,9 +128,9 @@ window.AirBossComponents.OrderCard = function OrderCard({
     });
   };
 
-  const startServiceFlow = () => {
-    startOrderService(order.id);
-    onServiceStarted && onServiceStarted(order.id);
+  const startServiceFlow = async () => {
+      const started = await startOrderService(order.id);
+      if (started) onServiceStarted?.(order.id);
   };
 
   return (

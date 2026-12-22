@@ -12,9 +12,11 @@ import {
   changeUserPassword,
   createAlert,
   createAppSession,
+  createCheckInCapability,
   createCustomer,
   createOrder,
   createOrderMessage,
+  consumeCheckInCapability,
   deleteAlert,
   getAppSession,
   getAppUserByUsername,
@@ -28,6 +30,7 @@ import {
   resolveAlert,
   touchAppSession,
   updateOrder,
+  updateCustomerById,
   upsertThreadRead,
 } from './db/repositories.js';
 import { AppError, requireField } from './lib/errors.js';
@@ -112,6 +115,13 @@ router.get('/checkin/lookup', async ({ requestUrl, req }) => {
     };
   }
   const customer = match.customer;
+  const challengeCapabilityId = crypto.randomUUID();
+  await createCheckInCapability({
+    id: challengeCapabilityId,
+    customerId: customer.id,
+    purpose: 'returning-challenge',
+    expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  });
   return {
     ok: true,
     tail,
@@ -122,10 +132,10 @@ router.get('/checkin/lookup', async ({ requestUrl, req }) => {
         tailNumber: normalizedTail,
         aircraftType: customer.aircraftType || '',
         maskedEmail: maskEmail(customer.email),
-        maskedPhone: maskPhone(customer.phone),
       },
       challengeToken: createCheckInToken({
         channel: 'returning-challenge',
+        capabilityId: challengeCapabilityId,
         customerId: customer.id,
         tailNumber: normalizedTail,
       }, env.checkinSecret),
@@ -147,13 +157,29 @@ router.post('/checkin/verify-returning', async ({ body, req }) => {
   if (!customer || savedDigits.slice(-4) !== lastFour || normalizeTailNumber(customer.tailNumber) !== challenge.tailNumber) {
     throw new AppError('Returning contact verification failed', 403);
   }
+  const challengeConsumed = await consumeCheckInCapability({
+    id: challenge.capabilityId,
+    customerId: challenge.customerId,
+    purpose: 'returning-challenge',
+  });
+  if (!challengeConsumed) throw new AppError('Returning contact verification expired or already used', 403);
+  const capabilityId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+  await createCheckInCapability({
+    id: capabilityId,
+    customerId: customer.id,
+    purpose: 'returning-contact',
+    expiresAt,
+  });
   return {
     ok: true,
     returningToken: createCheckInToken({
       channel: 'returning-verified',
+      capabilityId,
       customerId: customer.id,
       tailNumber: challenge.tailNumber,
-    }, env.checkinSecret),
+    }, env.checkinSecret, 30 * 60),
+    expiresInSeconds: 30 * 60,
   };
 });
 
@@ -337,7 +363,45 @@ router.post('/checkin/customers', async ({ body, req }) => {
   if (payload.source && payload.source !== 'kiosk') {
     throw new AppError('Invalid check-in customer source', 400);
   }
-  const item = await createCustomer(buildCheckInCustomerPayload(payload));
+  const normalizedTail = validateCheckInTail(payload.tailNumber);
+  const existing = await findReturningCheckInMatch(normalizedTail);
+  const returning = payload.returningToken
+    ? verifyCheckInToken(payload.returningToken, env.checkinSecret)
+    : null;
+  let verifiedUpdate = false;
+  if (payload.returningToken) {
+    verifiedUpdate = returning?.channel === 'returning-verified'
+      && returning.tailNumber === normalizedTail
+      && returning.customerId === existing?.customer?.id
+      && await consumeCheckInCapability({
+        id: returning.capabilityId,
+        customerId: returning.customerId,
+        purpose: 'returning-contact',
+      });
+    if (!verifiedUpdate) throw new AppError('Valid returning contact verification required', 403);
+  }
+  const customerPayload = buildCheckInCustomerPayload(payload);
+  if (existing?.customer && !verifiedUpdate) customerPayload.source = 'kiosk-new-contact';
+  const item = verifiedUpdate
+    ? await updateCustomerById(returning.customerId, customerPayload)
+    : await createCustomer(customerPayload);
+  if (!item) throw new AppError('Returning customer no longer exists', 409);
+  let returningToken = null;
+  if (verifiedUpdate) {
+    const capabilityId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    await createCheckInCapability({ id: capabilityId, customerId: item.id, purpose: 'returning-order', expiresAt });
+    returningToken = createCheckInToken({
+      channel: 'returning-order', capabilityId, customerId: item.id, tailNumber: normalizedTail,
+    }, env.checkinSecret, 5 * 60);
+  } else {
+    const capabilityId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    await createCheckInCapability({ id: capabilityId, customerId: item.id, purpose: 'new-order', expiresAt });
+    returningToken = createCheckInToken({
+      channel: 'new-order', capabilityId, customerId: item.id, tailNumber: normalizedTail,
+    }, env.checkinSecret, 5 * 60);
+  }
   auditEvent('checkin.customer.created', {
     req,
     actor: 'public-kiosk',
@@ -348,6 +412,7 @@ router.post('/checkin/customers', async ({ body, req }) => {
   return {
     ok: true,
     item: sanitizeCheckInCustomerMutation(item),
+    returningToken,
   };
 });
 
@@ -361,14 +426,27 @@ router.post('/checkin/orders', async ({ body, req }) => {
   const returning = payload.returningToken
     ? verifyCheckInToken(payload.returningToken, env.checkinSecret)
     : null;
-  if (payload.returningToken && returning?.channel !== 'returning-verified') {
+  if (!payload.returningToken || !['returning-verified', 'returning-order', 'new-order'].includes(returning?.channel)) {
     throw new AppError('Valid returning contact verification required', 403);
   }
-  const item = await createOrder(buildCheckInOrderPayload({
-    ...payload,
-    customerId: returning?.customerId || payload.customerId,
-    tailNumber: returning?.tailNumber || payload.tailNumber,
-  }));
+  {
+    const consumed = await consumeCheckInCapability({
+      id: returning.capabilityId,
+      customerId: returning.customerId,
+      purpose: returning.channel === 'returning-order' ? 'returning-order'
+        : returning.channel === 'new-order' ? 'new-order' : 'returning-contact',
+    });
+    if (!consumed) throw new AppError('Returning contact verification expired or already used', 403);
+  }
+  const visit = returning.channel === 'new-order' ? await getCustomerById(returning.customerId) : null;
+  const item = await createOrder({
+    ...buildCheckInOrderPayload({
+      ...payload,
+      customerId: returning.customerId,
+      tailNumber: returning.tailNumber,
+    }),
+    visitContact: visit ? { name: visit.pilotName, phone: visit.phone, email: visit.email } : null,
+  });
   auditEvent('checkin.order.created', {
     req,
     actor: 'public-kiosk',

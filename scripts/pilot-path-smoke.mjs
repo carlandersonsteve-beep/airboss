@@ -192,6 +192,7 @@ const orderPayload = {
   departureTime: '08:15',
   source: 'kiosk-checkin',
   status: 'pending',
+  returningToken: customerCreate.json.returningToken,
 };
 const orderCreate = await expectOk('/checkin/orders', {
   jar: kioskJar,
@@ -208,7 +209,7 @@ result.checks.kioskOrderCreated = true;
 const postLookup = await expectOk(`/checkin/lookup?tail=${encodeURIComponent(tailNumber)}`, { jar: kioskJar });
 assert.equal(postLookup.json.matched, true);
 assert.equal(postLookup.json.privacyMode, 'verified-returning-contact');
-assert.equal(postLookup.json.match.customer.maskedPhone, '•••-•••-0101');
+assert.equal(postLookup.json.match.customer.maskedPhone, undefined);
 assert.equal(JSON.stringify(postLookup.json).includes('605-555-0101'), false);
 assert.equal(JSON.stringify(postLookup.json).includes('smoke-pilot@example.com'), false);
 result.checks.publicTailLookupMasksContactData = true;

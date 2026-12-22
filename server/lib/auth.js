@@ -61,13 +61,13 @@ export function createSessionToken(payload, secret) {
   return signToken(body, secret);
 }
 
-export function createCheckInToken(payload, secret) {
+export function createCheckInToken(payload, secret, ttlSeconds = CHECKIN_TOKEN_TTL_SECONDS) {
   const now = Math.floor(Date.now() / 1000);
   return signToken({
     ...payload,
     scope: 'checkin',
     iat: now,
-    exp: now + CHECKIN_TOKEN_TTL_SECONDS,
+    exp: now + ttlSeconds,
   }, secret);
 }
 

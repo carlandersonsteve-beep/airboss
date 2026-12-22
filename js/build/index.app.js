@@ -60,7 +60,9 @@
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload.error || `Request failed: ${response.status}`);
+        const error = new Error(payload.error || `Request failed: ${response.status}`);
+        error.status = response.status;
+        throw error;
       }
       return payload;
     },
@@ -553,18 +555,23 @@
         return null;
       }
       const updatedOrder = transitionFn(currentOrder);
-      backupOrderUpdate(updatedOrder);
       pendingWritesRef.current += 1;
-      setOrders((currentOrders) => currentOrders.map((o) => o.id === orderId ? updatedOrder : o));
       try {
         const response = await api.updateOrder(orderId, updatedOrder);
         setOrders((prev) => prev.map((o) => o.id === orderId ? response.item : o));
+        backupOrderUpdate(response.item);
         markBackendWriteSuccess();
         return response.item;
       } catch (error) {
         console.log("Order backend sync failed", error.message, error.details || error.detail || error);
-        setBackendWarning(appMode === "local-dev" ? "Order sync failed \u2014 local development state kept." : `Order sync failed \u2014 ${error.detail || error.message || "shared backend did not confirm persistence."}`);
-        return updatedOrder;
+        if (error.status === 401) {
+          Storage.remove(SESSION_KEY);
+          setSession(null);
+          setAuthError("Your staff session expired. Sign in again to continue. The order was not changed.");
+        } else {
+          setBackendWarning(`Order update not confirmed — ${error.message}`);
+        }
+        return null;
       } finally {
         pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
       }
@@ -677,6 +684,8 @@
       input.click();
     };
     const generateCompletionEmail = (order, customer) => {
+      const email = order.visitContact?.email;
+      if (!email) return;
       const subject = `Service Complete - ${customer?.tailNumber || order.tailNumber} - Mustang Aviation`;
       const actualFuelGallons = order.fuelActualGallons ?? order.fuelRequestedGallons ?? order.fuelQuantity ?? 0;
       const requestedFuelGallons = order.fuelRequestedGallons ?? order.fuelQuantity ?? 0;
@@ -722,7 +731,7 @@
         return `${hour % 12 || 12}:${minute} ${ampm}`;
       })();
       const departureLine = departureDateLabel ? `Scheduled departure: ${departureDateLabel}${departureTimeLabel ? ` at ${departureTimeLabel}` : ""}` : null;
-      const body = `Dear ${customer.pilotName || customer.ownerName || "Valued Customer"},
+      const body = `Dear ${order.visitContact?.name || "Valued Customer"},
 
 Thank you for choosing Mustang Aviation. Your aircraft ${customer.tailNumber} (${customer.aircraftType}) has been serviced and is ready.
 
@@ -752,7 +761,7 @@ Pierre Regional Airport (KPIR)
 Phone: 605.224.9000  |  Toll Free: 1.800.456.1712
 
 "Where the Midwest Meets the Wild West"`;
-      const mailtoLink = `mailto:${customer.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      const mailtoLink = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       window.open(mailtoLink, "_self");
     };
     if (!session) {

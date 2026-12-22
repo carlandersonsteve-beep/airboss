@@ -54,6 +54,7 @@ alter table order_messages add column if not exists sender_name text;
 alter table order_messages add column if not exists tail_number text;
 alter table orders alter column fuel_requested_gallons type numeric using fuel_requested_gallons::numeric;
 alter table orders alter column fuel_actual_gallons type numeric using fuel_actual_gallons::numeric;
+alter table orders add column if not exists visit_contact jsonb;
 alter table orders add column if not exists fuel_meter_start numeric;
 alter table orders add column if not exists fuel_meter_end numeric;
 
@@ -110,6 +111,17 @@ create table if not exists app_sessions (
 create index if not exists idx_app_sessions_username_expires_at
   on app_sessions(username, expires_at);
 
+create table if not exists checkin_capabilities (
+  id text primary key,
+  customer_id text not null references customers(id) on delete cascade,
+  purpose text not null,
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+
+create index if not exists idx_checkin_capabilities_expires_at
+  on checkin_capabilities(expires_at);
+
 alter table app_users alter column password drop not null;
 alter table app_users add column if not exists password_hash text;
 alter table app_users add column if not exists must_change_password boolean not null default true;
@@ -122,6 +134,7 @@ alter table alerts enable row level security;
 alter table thread_reads enable row level security;
 alter table app_users enable row level security;
 alter table app_sessions enable row level security;
+alter table checkin_capabilities enable row level security;
 
 do $$
 begin

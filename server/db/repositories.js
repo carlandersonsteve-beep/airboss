@@ -73,7 +73,8 @@ export async function findReturningCheckInMatch(tailNumber) {
     const match = customers
       .slice()
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-      .find((customer) => normalizeTailNumber(customer.tailNumber) === normalizedTail);
+      .find((customer) => customer.source !== 'kiosk-new-contact'
+        && normalizeTailNumber(customer.tailNumber) === normalizedTail);
 
     if (!match) return null;
 
@@ -100,8 +101,10 @@ export async function findReturningCheckInMatch(tailNumber) {
   const result = await query(`
     select id, created_at, tail_number, aircraft_type, owner_name, pilot_name, phone, email, company, home_base, notes, source
     from customers
-    where upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = $1
-       or upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = regexp_replace($1, '^N', '')
+    where (
+      upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = $1
+      or upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = regexp_replace($1, '^N', '')
+    ) and coalesce(source, '') <> 'kiosk-new-contact'
     order by created_at desc
     limit 1
   `, [normalizedTail]);
@@ -138,6 +141,43 @@ export async function getCustomerById(customerId) {
   return result.rows[0] ? mapCustomerRow(result.rows[0]) : null;
 }
 
+export async function createCheckInCapability({ id, customerId, purpose, expiresAt }) {
+  if (!env.databaseUrl) {
+    const store = getLocalStore();
+    store.checkInCapabilities ||= [];
+    store.checkInCapabilities.push({ id, customerId, purpose, expiresAt, consumedAt: null });
+    saveLocalStore(store);
+    return;
+  }
+  await query(`
+    insert into checkin_capabilities (id, customer_id, purpose, expires_at)
+    values ($1, $2, $3, $4)
+  `, [id, customerId, purpose, expiresAt]);
+}
+
+export async function consumeCheckInCapability({ id, customerId, purpose }) {
+  if (!id || !customerId || !purpose) return false;
+  if (!env.databaseUrl) {
+    const store = getLocalStore();
+    store.checkInCapabilities ||= [];
+    const capability = store.checkInCapabilities.find((item) =>
+      item.id === id && item.customerId === customerId && item.purpose === purpose
+      && !item.consumedAt && Date.parse(item.expiresAt) > Date.now());
+    if (!capability) return false;
+    capability.consumedAt = new Date().toISOString();
+    saveLocalStore(store);
+    return true;
+  }
+  const result = await query(`
+    update checkin_capabilities
+    set consumed_at = now()
+    where id = $1 and customer_id = $2 and purpose = $3
+      and consumed_at is null and expires_at > now()
+    returning id
+  `, [id, customerId, purpose]);
+  return result.rowCount === 1;
+}
+
 export async function createCustomer(payload) {
   requireField(payload.id, 'id');
   requireField(payload.tailNumber, 'tailNumber');
@@ -152,7 +192,8 @@ export async function createCustomer(payload) {
       const existing = (store.customers || [])
         .slice()
         .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-        .find((customer) => normalizeTailNumber(customer.tailNumber) === normalizedTail);
+        .find((customer) => customer.source !== 'kiosk-new-contact'
+          && normalizeTailNumber(customer.tailNumber) === normalizedTail);
 
       if (existing) {
         const merged = mergeCustomerRecords(existing, payload);
@@ -186,8 +227,10 @@ export async function createCustomer(payload) {
     const existing = await query(`
       select *
       from customers
-      where upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = $1
-         or upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = regexp_replace($1, '^N', '')
+      where (
+        upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = $1
+        or upper(regexp_replace(coalesce(tail_number, ''), '[^A-Za-z0-9]', '', 'g')) = regexp_replace($1, '^N', '')
+      ) and coalesce(source, '') <> 'kiosk-new-contact'
       order by created_at desc
       limit 1
     `, [normalizedTail]);
@@ -257,6 +300,29 @@ export async function createCustomer(payload) {
   return mapCustomerRow(result.rows[0]);
 }
 
+export async function updateCustomerById(customerId, payload) {
+  const current = await getCustomerById(customerId);
+  if (!current) return null;
+  const merged = mergeCustomerRecords(current, payload);
+  if (!env.databaseUrl) {
+    const store = getLocalStore();
+    const customer = store.customers.find((item) => item.id === customerId);
+    if (!customer) return null;
+    Object.assign(customer, merged);
+    saveLocalStore(store);
+    return customer;
+  }
+  const result = await query(`
+    update customers
+    set tail_number = $2, aircraft_type = $3, owner_name = $4, pilot_name = $5,
+        phone = $6, email = $7, company = $8, home_base = $9, notes = $10, source = $11
+    where id = $1
+    returning *
+  `, [customerId, merged.tailNumber, merged.aircraftType, merged.ownerName, merged.pilotName,
+    merged.phone, merged.email, merged.company, merged.homeBase, merged.notes, merged.source]);
+  return result.rows[0] ? mapCustomerRow(result.rows[0]) : null;
+}
+
 export async function listOrders() {
   if (!env.databaseUrl) {
     return getLocalStore().orders
@@ -304,6 +370,7 @@ export async function createOrder(payload) {
       source: payload.source || null,
       preDepartureSent: payload.preDepartureSent ?? false,
       preDepartureSentAt: payload.preDepartureSentAt || null,
+      visitContact: payload.visitContact ?? null,
     };
 
     upsertById(store.orders, item);
@@ -316,12 +383,12 @@ export async function createOrder(payload) {
       id, customer_id, created_at, status, status_updated_at, fuel_type,
       fuel_requested_gallons, fuel_actual_gallons, fuel_meter_start, fuel_meter_end, hangar_overnight, services,
       notes, completion_notes, completed_at, arrival_at, departure_date,
-      departure_time, purpose, source, pre_departure_sent, pre_departure_sent_at
+      departure_time, purpose, source, pre_departure_sent, pre_departure_sent_at, visit_contact
     ) values (
       $1, $2, coalesce($3, now()), $4, $5, $6,
       $7, $8, $9, $10, $11, $12::jsonb,
       $13, $14, $15, $16, $17,
-      $18, $19, $20, coalesce($21, false), $22
+      $18, $19, $20, coalesce($21, false), $22, $23::jsonb
     )
     returning *
   `, [
@@ -347,6 +414,7 @@ export async function createOrder(payload) {
     payload.source || null,
     payload.preDepartureSent ?? false,
     payload.preDepartureSentAt || null,
+    JSON.stringify(payload.visitContact ?? null),
   ]);
 
   return mapOrderRow(result.rows[0]);
@@ -375,74 +443,74 @@ export async function updateOrder(orderId, patch = {}, { actorRole = 'ADMIN' } =
     return updated;
   }
 
-  const existing = await query(`select * from orders where id = $1`, [orderId]);
-  if (!existing.rows[0]) return null;
+  // Serialize validation and mutation against the current order row.
+  return withTransaction(async (client) => {
+    const existing = await client.query(`select * from orders where id = $1 for update`, [orderId]);
+    if (!existing.rows[0]) return null;
 
-  const current = mapOrderRow(existing.rows[0]);
-  validateOrderPatch(current, patch);
-  validateOrderMutation(current, patch, actorRole);
+    const current = mapOrderRow(existing.rows[0]);
+    validateOrderPatch(current, patch);
+    validateOrderMutation(current, patch, actorRole);
 
-  const fields = [];
-  const values = [];
-  let index = 1;
+    const fields = [];
+    const values = [];
+    let index = 1;
 
-  const normalizedPatch = { ...patch };
-  if (normalizedPatch.fuelActualGallons === undefined && normalizedPatch.fuelQuantity !== undefined) {
-    normalizedPatch.fuelActualGallons = normalizedPatch.fuelQuantity;
-  }
-  delete normalizedPatch.fuelQuantity;
+    const normalizedPatch = { ...patch };
+    if (normalizedPatch.fuelActualGallons === undefined && normalizedPatch.fuelQuantity !== undefined) {
+      normalizedPatch.fuelActualGallons = normalizedPatch.fuelQuantity;
+    }
+    delete normalizedPatch.fuelQuantity;
 
-  const mappings = {
-    status: 'status',
-    statusUpdatedAt: 'status_updated_at',
-    fuelType: 'fuel_type',
-    fuelRequestedGallons: 'fuel_requested_gallons',
-    fuelActualGallons: 'fuel_actual_gallons',
-    fuelMeterStart: 'fuel_meter_start',
-    fuelMeterEnd: 'fuel_meter_end',
-    hangarOvernight: 'hangar_overnight',
-    notes: 'notes',
-    completionNotes: 'completion_notes',
-    completedAt: 'completed_at',
-    arrivalAt: 'arrival_at',
-    departureDate: 'departure_date',
-    departureTime: 'departure_time',
-    purpose: 'purpose',
-    source: 'source',
-    preDepartureSent: 'pre_departure_sent',
-    preDepartureSentAt: 'pre_departure_sent_at',
-  };
+    const mappings = {
+      status: 'status',
+      statusUpdatedAt: 'status_updated_at',
+      fuelType: 'fuel_type',
+      fuelRequestedGallons: 'fuel_requested_gallons',
+      fuelActualGallons: 'fuel_actual_gallons',
+      fuelMeterStart: 'fuel_meter_start',
+      fuelMeterEnd: 'fuel_meter_end',
+      hangarOvernight: 'hangar_overnight',
+      notes: 'notes',
+      completionNotes: 'completion_notes',
+      completedAt: 'completed_at',
+      arrivalAt: 'arrival_at',
+      departureDate: 'departure_date',
+      departureTime: 'departure_time',
+      purpose: 'purpose',
+      source: 'source',
+      preDepartureSent: 'pre_departure_sent',
+      preDepartureSentAt: 'pre_departure_sent_at',
+    };
 
-  for (const [key, column] of Object.entries(mappings)) {
-    if (normalizedPatch[key] !== undefined) {
-      fields.push(`${column} = $${index++}`);
-      if (key === 'fuelRequestedGallons' || key === 'fuelActualGallons' || key === 'fuelMeterStart' || key === 'fuelMeterEnd') {
-        values.push(normalizeFuelValue(normalizedPatch[key]));
-      } else {
-        values.push(normalizedPatch[key]);
+    for (const [key, column] of Object.entries(mappings)) {
+      if (normalizedPatch[key] !== undefined) {
+        fields.push(`${column} = $${index++}`);
+        if (key === 'fuelRequestedGallons' || key === 'fuelActualGallons' || key === 'fuelMeterStart' || key === 'fuelMeterEnd') {
+          values.push(normalizeFuelValue(normalizedPatch[key]));
+        } else {
+          values.push(normalizedPatch[key]);
+        }
       }
     }
-  }
 
-  if (patch.services !== undefined) {
-    fields.push(`services = $${index++}::jsonb`);
-    values.push(JSON.stringify(patch.services || []));
-  }
+    if (patch.services !== undefined) {
+      fields.push(`services = $${index++}::jsonb`);
+      values.push(JSON.stringify(patch.services || []));
+    }
 
-  if (fields.length === 0) {
-    const existing = await query(`select * from orders where id = $1`, [orderId]);
-    return existing.rows[0] ? mapOrderRow(existing.rows[0]) : null;
-  }
+    if (fields.length === 0) return current;
 
-  values.push(orderId);
-  const result = await query(`
-    update orders
-    set ${fields.join(', ')}
-    where id = $${index}
-    returning *
-  `, values);
+    values.push(orderId);
+    const result = await client.query(`
+      update orders
+      set ${fields.join(', ')}
+      where id = $${index}
+      returning *
+    `, values);
 
-  return result.rows[0] ? mapOrderRow(result.rows[0]) : null;
+    return result.rows[0] ? mapOrderRow(result.rows[0]) : null;
+  });
 }
 
 export async function listAlerts() {
@@ -984,6 +1052,7 @@ function mapOrderRow(row) {
   return {
     id: row.id,
     customerId: row.customer_id,
+    visitContact: row.visit_contact ?? null,
     createdAt: row.created_at,
     status: row.status,
     statusUpdatedAt: row.status_updated_at,
@@ -1063,6 +1132,7 @@ function createDefaultLocalStore() {
     messages: [],
     threadReads: { RAMP: {}, OFFICE: {} },
     users: defaultLocalUsers(),
+    checkInCapabilities: [],
   };
 }
 
