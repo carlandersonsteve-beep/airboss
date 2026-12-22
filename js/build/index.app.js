@@ -516,7 +516,7 @@
     };
     const roleAllows = (role, targetView) => {
       if (role === "ADMIN" || role === "STEVE") return ["ramp", "office", "chat", "calendar"].includes(targetView);
-      if (role === "RAMP") return ["ramp", "chat"].includes(targetView);
+      if (role === "RAMP") return ["ramp", "chat", "calendar"].includes(targetView);
       if (role === "OFFICE") return ["office", "chat", "calendar"].includes(targetView);
       if (role === "KIOSK") return false;
       return false;
