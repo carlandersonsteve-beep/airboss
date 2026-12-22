@@ -17,6 +17,10 @@ window.AirBossComponents.OrderCard = function OrderCard({
   suppressActions = false,
 }) {
   const { useState } = React;
+  const requestedGallons = order.fuelRequestedGallons ?? order.fuelQuantity;
+  const fuelRequestLabel = requestedGallons != null ? requestedGallons + " gal"
+    : order.notes?.startsWith("Fuel request: Top Off") ? "Top Off" : "TBD";
+
   const deps = window.AirBossComponentBridge.requireDeps(
     'OrderCard',
     window.AirBossDeps || {},
@@ -156,7 +160,7 @@ window.AirBossComponents.OrderCard = function OrderCard({
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
                 <div className="text-sm text-gray-600">Requested Fuel</div>
-                <div className="text-2xl font-bold text-gray-900">{order.fuelQuantity || order.fuelRequestedGallons || 0} gal</div>
+                <div className="text-2xl font-bold text-gray-900">{fuelRequestLabel}</div>
               </div>
               <div className="text-2xl font-bold text-gray-700">{order.fuelType}</div>
             </div>
@@ -315,7 +319,7 @@ window.AirBossComponents.OrderCard = function OrderCard({
                 <div className={`text-5xl font-black tracking-widest ${order.fuelType === '100LL' ? 'text-blue-600' : 'text-gray-900'}`}>
                   {order.fuelType}
                 </div>
-                <div className="text-gray-500 text-sm mt-1">{order.fuelQuantity} gallons requested</div>
+                <div className="text-gray-500 text-sm mt-1">{fuelRequestLabel} requested</div>
               </div>
               <div className="mb-4">
                 <label className="block text-sm font-bold text-gray-700 mb-2 uppercase tracking-wide">

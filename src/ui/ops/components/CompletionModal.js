@@ -2,7 +2,7 @@ window.AirBossComponents = window.AirBossComponents || {};
 
 window.AirBossComponents.CompletionModal = function CompletionModal({ order, customer, onClose, onConfirm }) {
   const { useMemo, useState } = React;
-  const requestedFuel = Number(order.fuelRequestedGallons ?? order.fuelQuantity ?? 0);
+  const requestedFuel = (order.fuelRequestedGallons ?? order.fuelQuantity) == null ? null : Number(order.fuelRequestedGallons ?? order.fuelQuantity);
   const [actualFuel, setActualFuel] = useState(order.fuelActualGallons ?? '');
   const [meterStart, setMeterStart] = useState(order.fuelMeterStart ?? '');
   const [meterEnd, setMeterEnd] = useState(order.fuelMeterEnd ?? '');
@@ -21,7 +21,7 @@ window.AirBossComponents.CompletionModal = function CompletionModal({ order, cus
       : null;
     const rawFuelVariance = actualFuelNumber !== null ? actualFuelNumber - requestedFuel : 0;
     const fuelVariance = Number(rawFuelVariance.toFixed(1));
-    const hasFuelVariance = actualFuelNumber !== null && Math.abs(fuelVariance) > 0;
+    const hasFuelVariance = requestedFuel !== null && actualFuelNumber !== null && Math.abs(fuelVariance) > 0;
 
     let error = '';
     if (hasFuelOrder && actualFuel === '') {

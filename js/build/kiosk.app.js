@@ -116,8 +116,8 @@
     aircraft: formData.aircraftType,
     status: "pending",
     fuelType: formData.fuelType || "",
-    fuelQuantity: parseFloat(formData.fuelQuantity) || 0,
-    fuelRequestedGallons: parseFloat(formData.fuelQuantity) || 0,
+    fuelRequestMode: formData.fuelType ? formData.fuelRequestMode || "gallons" : "",
+    fuelRequestedGallons: formData.fuelType && (!formData.fuelRequestMode || formData.fuelRequestMode === "gallons") ? Number(formData.fuelQuantity) : null,
     hangarOvernight: formData.hangarOvernight,
     services: formData.services,
     notes: String(formData.notes || "").trim(),
@@ -168,6 +168,7 @@
       visitPurpose: "fuel_stop",
       fuelType: "",
       fuelQuantity: "",
+      fuelRequestMode: "gallons",
       hangarOvernight: "",
       // Explicit Yes/No for liability
       services: [],
@@ -294,7 +295,7 @@
       if (!formData.hangarOvernight) {
         return "Select whether you need hangar overnight or outside parking.";
       }
-      if (formData.fuelType && !(parseFloat(formData.fuelQuantity) > 0)) {
+      if (formData.fuelType && (formData.fuelRequestMode || "gallons") === "gallons" && !(Number(formData.fuelQuantity) > 0)) {
         return "Enter requested fuel gallons when fuel type is selected.";
       }
       if (formData.departureTime && !formData.departureDate) {
@@ -385,6 +386,7 @@
             visitPurpose: "fuel_stop",
             fuelType: "",
             fuelQuantity: "",
+      fuelRequestMode: "gallons",
             hangarOvernight: "",
             services: [],
             notes: "",
@@ -455,7 +457,7 @@
         /* @__PURE__ */ React.createElement("option", { value: "" }, "No fuel"),
         /* @__PURE__ */ React.createElement("option", { value: "100LL" }, "100LL"),
         /* @__PURE__ */ React.createElement("option", { value: "Jet-A" }, "Jet-A")
-      )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151", fontSize: "0.875rem" } }, "Gallons"), /* @__PURE__ */ React.createElement(
+      )), formData.fuelType && React.createElement("label", null, "Requested amount", React.createElement("select", { className: "input-field", value: formData.fuelRequestMode || "gallons", onChange: (e) => setFormData({ ...formData, fuelRequestMode: e.target.value }) }, React.createElement("option", { value: "gallons" }, "Specific gallons"), React.createElement("option", { value: "top_off" }, "Top Off"), React.createElement("option", { value: "tbd" }, "TBD"))), formData.fuelType && (formData.fuelRequestMode || "gallons") === "gallons" && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("label", { style: { fontWeight: 600, color: "#374151", fontSize: "0.875rem" } }, "Gallons"), /* @__PURE__ */ React.createElement(
         "input",
         {
           className: "input-field",
@@ -521,7 +523,7 @@
       )), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: "1rem" } }, /* @__PURE__ */ React.createElement("button", { className: "btn btn-secondary", onClick: () => setStep(lookupState.matched ? 2 : 3) }, "\u2190 Back"), /* @__PURE__ */ React.createElement("button", { className: "btn btn-primary", style: { flex: 1 }, onClick: goToReviewStep }, "Review \u2192")));
     }
     if (step === 5) {
-      return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "600px", width: "100%" } }, /* @__PURE__ */ React.createElement("div", { className: "progress-bar" }, /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" })), /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "2rem", color: "#1f2937" } }, "\u2705 Confirm Your Request"), submitError && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem", padding: "0.9rem 1rem", borderRadius: "0.75rem", background: "#fef3c7", color: "#92400e", fontWeight: 600 } }, submitError), /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem" } }, "Aircraft"), /* @__PURE__ */ React.createElement("p", null, formData.tailNumber, " - ", formData.aircraftType)), /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem" } }, "Pilot"), /* @__PURE__ */ React.createElement("p", null, formData.pilotName), /* @__PURE__ */ React.createElement("p", { style: { fontSize: "0.875rem", color: "#6b7280" } }, formData.email, " \u2022 ", formData.phone)), formData.hangarOvernight && /* @__PURE__ */ React.createElement("div", { style: { background: formData.hangarOvernight === "yes" ? "#ecfdf5" : "#fef2f2", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem", border: "2px solid " + (formData.hangarOvernight === "yes" ? "#10b981" : "#ef4444") } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem", color: formData.hangarOvernight === "yes" ? "#10b981" : "#ef4444" } }, "\u{1F3E0} Hangar Overnight"), /* @__PURE__ */ React.createElement("p", { style: { fontSize: "1.125rem", fontWeight: 600 } }, formData.hangarOvernight === "yes" ? "\u2705 YES - Hangar Overnight Requested" : "\u274C NO - Outside Parking")), (formData.fuelType || formData.services.length > 0) && /* @__PURE__ */ React.createElement("div", { style: { background: "#fef2f2", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem", color: "#C41E3A" } }, "Services Requested"), formData.fuelType && /* @__PURE__ */ React.createElement("p", null, "\u26FD ", formData.fuelQuantity, " gallons ", formData.fuelType), formData.services.length > 0 && /* @__PURE__ */ React.createElement("div", null, formData.services.map((sid) => {
+      return /* @__PURE__ */ React.createElement("div", { className: "glass-card", style: { borderRadius: "2rem", padding: "3rem", maxWidth: "600px", width: "100%" } }, /* @__PURE__ */ React.createElement("div", { className: "progress-bar" }, /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" }), /* @__PURE__ */ React.createElement("div", { className: "progress-step active" })), /* @__PURE__ */ React.createElement("h2", { style: { fontSize: "2rem", fontWeight: "bold", marginBottom: "2rem", color: "#1f2937" } }, "\u2705 Confirm Your Request"), submitError && /* @__PURE__ */ React.createElement("div", { style: { marginBottom: "1rem", padding: "0.9rem 1rem", borderRadius: "0.75rem", background: "#fef3c7", color: "#92400e", fontWeight: 600 } }, submitError), /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem" } }, "Aircraft"), /* @__PURE__ */ React.createElement("p", null, formData.tailNumber, " - ", formData.aircraftType)), /* @__PURE__ */ React.createElement("div", { style: { background: "#f9fafb", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem" } }, "Pilot"), /* @__PURE__ */ React.createElement("p", null, formData.pilotName), /* @__PURE__ */ React.createElement("p", { style: { fontSize: "0.875rem", color: "#6b7280" } }, formData.email, " \u2022 ", formData.phone)), formData.hangarOvernight && /* @__PURE__ */ React.createElement("div", { style: { background: formData.hangarOvernight === "yes" ? "#ecfdf5" : "#fef2f2", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem", border: "2px solid " + (formData.hangarOvernight === "yes" ? "#10b981" : "#ef4444") } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem", color: formData.hangarOvernight === "yes" ? "#10b981" : "#ef4444" } }, "\u{1F3E0} Hangar Overnight"), /* @__PURE__ */ React.createElement("p", { style: { fontSize: "1.125rem", fontWeight: 600 } }, formData.hangarOvernight === "yes" ? "\u2705 YES - Hangar Overnight Requested" : "\u274C NO - Outside Parking")), (formData.fuelType || formData.services.length > 0) && /* @__PURE__ */ React.createElement("div", { style: { background: "#fef2f2", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem", color: "#C41E3A" } }, "Services Requested"), formData.fuelType && /* @__PURE__ */ React.createElement("p", null, "\u26FD ", formData.fuelRequestMode === "top_off" ? "Top Off" : formData.fuelRequestMode === "tbd" ? "TBD" : formData.fuelQuantity + " gal", "lons ", formData.fuelType), formData.services.length > 0 && /* @__PURE__ */ React.createElement("div", null, formData.services.map((sid) => {
         const svc = availableServices.find((s) => s.id === sid);
         return /* @__PURE__ */ React.createElement("p", { key: sid }, svc.icon, " ", svc.label.split(" ").slice(1).join(" "));
       }))), formData.departureDate && /* @__PURE__ */ React.createElement("div", { style: { background: "#eff6ff", padding: "1.5rem", borderRadius: "1rem", marginBottom: "1.5rem", border: "2px solid #3b82f6" } }, /* @__PURE__ */ React.createElement("h3", { style: { fontWeight: "bold", marginBottom: "0.5rem", color: "#1d4ed8" } }, "\u2708\uFE0F Planned Departure"), /* @__PURE__ */ React.createElement("p", { style: { fontSize: "1.125rem", fontWeight: 600 } }, (/* @__PURE__ */ new Date(formData.departureDate + "T12:00:00")).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), formData.departureTime && (() => {

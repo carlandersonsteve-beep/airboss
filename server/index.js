@@ -944,8 +944,15 @@ function buildCheckInOrderPayload(payload) {
   const tailNumber = validateCheckInTail(payload.tailNumber);
   const aircraftType = cleanCheckInText(payload.aircraftType, 'aircraftType', { required: true, maxLength: 100 });
   const fuelType = cleanCheckInText(payload.fuelType, 'fuelType', { maxLength: 20 });
-  const fuelRequestedGallons = payload.fuelRequestedGallons ?? payload.fuelQuantity;
-  if (fuelType && (!Number.isFinite(Number(fuelRequestedGallons)) || Number(fuelRequestedGallons) <= 0)) {
+  const mode = payload.fuelRequestMode || 'gallons';
+  if (!['gallons', 'top_off', 'tbd'].includes(mode) || (!fuelType && mode !== 'gallons')) {
+    throw new AppError('Invalid fuel amount option', 400);
+  }
+  if (mode !== 'gallons' && !['Jet-A', 'JET-A', '100LL'].includes(fuelType)) {
+    throw new AppError('Select Jet-A or 100LL for this fuel request', 400);
+  }
+  const fuelRequestedGallons = mode === 'gallons' ? payload.fuelRequestedGallons ?? payload.fuelQuantity : null;
+  if (fuelType && mode === 'gallons' && (!Number.isFinite(Number(fuelRequestedGallons)) || Number(fuelRequestedGallons) <= 0)) {
     throw new AppError('Requested fuel gallons must be greater than zero when fuel is selected', 400);
   }
   const hangarOvernight = cleanCheckInText(payload.hangarOvernight, 'hangarOvernight', { required: true, maxLength: 10 }).toLowerCase();
@@ -968,7 +975,7 @@ function buildCheckInOrderPayload(payload) {
     fuelRequestedGallons,
     hangarOvernight,
     services: validateCheckInServices(payload.services),
-    notes: cleanCheckInText(payload.notes, 'notes', { maxLength: 2000 }),
+    notes: [mode === 'top_off' ? 'Fuel request: Top Off' : mode === 'tbd' ? 'Fuel request: TBD — confirm amount with crew before fueling' : '', cleanCheckInText(payload.notes, 'notes', { maxLength: 1900 })].filter(Boolean).join('\n'),
     arrivalAt: payload.arrivalAt || payload.arrivalTime,
     departureDate,
     departureTime,
